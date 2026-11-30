@@ -1,0 +1,357 @@
+<!doctype html>
+<html lang="fr">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Galerie locale</title>
+<style>
+:root{color-scheme:dark;--paper:#151719;--panel:#212427;--line:#373d40;--text:#faf7ef;--muted:#b9c1bf;--lime:#def389}
+*{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--text);font-family:system-ui,sans-serif}
+main{max-width:1480px;padding:clamp(20px,5vw,72px);margin:auto}header{border-bottom:1px solid var(--line);padding-bottom:28px;margin-bottom:24px}
+h1{font-family:Georgia,serif;font-weight:400;font-size:clamp(48px,8vw,96px);letter-spacing:-.065em;line-height:1;margin:0 0 16px}
+#summary{color:var(--muted);margin:0}.controls{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:20px}
+button,input,select{font:inherit;color:inherit;border:1px solid var(--line);border-radius:9px;background:var(--panel);padding:10px 14px}
+button,select{cursor:pointer}button:hover,select:hover{border-color:var(--muted)}:focus-visible{outline:2px solid var(--lime);outline-offset:3px}
+input{flex:1;min-width:min(245px,100%)}#grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(190px,100%),1fr));gap:15px}
+.card{padding:0;text-align:left;overflow:hidden;display:block}.thumb{display:grid;place-items:center;position:relative;aspect-ratio:4/5;background:#101113;color:var(--muted)}
+.thumb img{width:100%;height:100%;object-fit:cover;position:absolute;inset:0}.badge{position:absolute;bottom:9px;right:9px;padding:4px 8px;border-radius:5px;background:#101113e8;color:var(--lime);font-size:12px}
+.info{display:block;padding:10px 12px}.source{display:block;font-size:12px;color:var(--muted);margin-bottom:4px}.title{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#more{margin:24px auto 0;display:block}#more[hidden]{display:none}
+dialog{padding:0;color:var(--text);background:var(--panel);border:1px solid var(--line);border-radius:14px;width:min(1050px,96vw);max-height:94vh}
+dialog::backdrop{background:#000c}.bar{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:12px}.bar span{color:var(--muted);text-align:center}
+.viewer{display:grid;grid-template-columns:minmax(0,2fr) minmax(230px,1fr)}#stage{background:#0c0d0e;display:grid;place-items:center;min-height:160px}
+#stage img,#stage video{max-width:100%;max-height:68vh;display:block}aside{padding:18px;overflow:auto;max-height:68vh}aside p{white-space:pre-wrap;overflow-wrap:anywhere;margin-bottom:0}#details{color:var(--muted);overflow-wrap:anywhere}
+#assets{display:flex;justify-content:center;align-items:center;gap:10px;padding:10px}button:disabled{opacity:.45;cursor:default}a{color:var(--lime);overflow-wrap:anywhere}
+.bar{flex-wrap:wrap}#delete, #confirmDelete{color:#ffc1b6}#deletePrompt{background:#342825;padding:12px}
+#deletePrompt p{margin:0 0 8px}#deleteStatus:not(:empty){padding:8px 12px;color:#ffc1b6}
+#transcript{border-block:1px solid var(--line);margin:14px 0;padding:12px 0}
+#transcript summary{cursor:pointer;font-weight:600}
+#transcriptStatus{color:var(--muted)}#transcriptDownload,#retryTranscript{margin-top:10px}
+@media(max-width:690px){.viewer{grid-template-columns:1fr}#stage img,#stage video{max-height:55vh}aside{max-height:none}.bar button{padding:8px}}
+#publication:fullscreen{display:flex;flex-direction:column;background:var(--panel);color:var(--text)}
+#publication:fullscreen .bar{flex-wrap:wrap}
+#publication:fullscreen .viewer{flex:1;min-height:0;grid-template-columns:minmax(0,1fr) clamp(270px,34vw,580px);grid-template-rows:minmax(0,1fr)}
+#publication:fullscreen #stage{position:relative;min-height:0;overflow:hidden}
+#publication:fullscreen #stage img,#publication:fullscreen #stage video{position:absolute;inset:0;width:100%;height:100%;max-height:none;object-fit:contain}
+#publication:fullscreen aside{max-height:none;font-size:clamp(16px,1.2vw,21px);line-height:1.5;padding:clamp(16px,2vw,36px)}
+@media(max-width:690px){#publication:fullscreen .viewer{grid-template-columns:1fr;grid-template-rows:minmax(0,3fr) minmax(0,2fr)}}
+</style>
+<main>
+<header><h1>Galerie locale</h1><p id="summary" role="status">Lecture des dossiers…</p></header>
+<div class="controls">
+<input id="query" type="search" aria-label="Rechercher" placeholder="Rechercher une légende ou un fichier">
+<select id="source" aria-label="Dossier"><option value="">Tous les dossiers</option></select>
+<select id="kind" aria-label="Type de média"><option value="">Photos et vidéos</option><option value="video">Vidéos</option><option value="photo">Photos</option></select>
+<select id="order" aria-label="Trier par date"><option value="new">Plus récents</option><option value="old">Plus anciens</option></select>
+</div>
+<div id="grid"></div><button id="more" hidden>Afficher plus</button>
+</main>
+<dialog id="dialog" aria-label="Publication">
+<div id="publication">
+<div class="bar"><button id="previous" aria-label="Publication précédente">←</button><span id="position"></span><button id="next" aria-label="Publication suivante">→</button><button id="fullscreen" type="button">Plein écran</button><button id="delete" type="button" aria-expanded="false" aria-controls="deletePrompt" hidden>Supprimer</button><form method="dialog"><button aria-label="Fermer">Fermer</button></form></div>
+<div id="deletePrompt" hidden><p id="deleteMessage"></p><button id="cancelDelete">Annuler</button> <button id="confirmDelete">Mettre à la Corbeille</button></div>
+<div id="deleteStatus" role="status"></div>
+<div class="viewer"><div id="stage"></div><aside><div id="details"></div>
+<details id="transcript" open hidden><summary>Transcription</summary><p id="transcriptStatus" role="status"></p><p id="transcriptText" hidden></p><a id="transcriptDownload" hidden>Télécharger le fichier .txt</a><button id="retryTranscript" hidden>Réessayer</button></details>
+<p id="caption"></p><p><a id="original" target="_blank" rel="noopener">Ouvrir le média</a></p></aside></div>
+<div id="assets"><button id="backAsset" aria-label="Média précédent">←</button><span id="assetPosition"></span><button id="nextAsset" aria-label="Média suivant">→</button></div>
+</div>
+</dialog>
+<script>
+'use strict';
+const byId = id => document.getElementById(id);
+const grid = byId('grid'), dialog = byId('dialog'), more = byId('more');
+const publication = byId('publication'), fullscreen = byId('fullscreen');
+const sources = ['create_daniel2 / reels', 'thejustinmecham', 'mal.wfh / reels'];
+sources.forEach((label, index) => byId('source').add(new Option(label, String(index))));
+const dateFormat = new Intl.DateTimeFormat('fr-FR', {dateStyle:'long'});
+const dateLabel = date => date && !Number.isNaN(Date.parse(date)) ? dateFormat.format(new Date(date)) : '';
+const normalize = text => text.toLocaleLowerCase('fr').normalize('NFD').replace(/\p{Diacritic}/gu, '');
+const pageSize = 60;
+let posts = [], filtered = [], missing = [], current = 0, assetIndex = 0, rendered = 0, ready = false;
+let deleteToken, deleting = false;
+let transcriptRequest, transcriptUrl;
+
+function appendPage(){
+  const fragment = document.createDocumentFragment();
+  const end = Math.min(rendered + pageSize, filtered.length);
+  for (let index = rendered; index < end; index++) {
+    const post = filtered[index];
+    const item = post.assets[0], videos = post.assets.filter(asset => asset.video).length;
+    const card = document.createElement('button');
+    card.className = 'card';
+    const thumb = document.createElement('span');
+    thumb.className = 'thumb';
+    thumb.textContent = item.video ? '▶' : '';
+    if (item.poster) {
+      const image = document.createElement('img');
+      image.alt = '';
+      image.loading = 'lazy';
+      image.src = item.poster;
+      thumb.append(image);
+    }
+    if (videos || post.assets.length > 1) {
+      const badge = document.createElement('span');
+      badge.className = 'badge';
+      badge.textContent = post.assets.length > 1 ? post.assets.length + ' médias' : '▶ Vidéo';
+      thumb.append(badge);
+    }
+    const info = document.createElement('span');
+    info.className = 'info';
+    const source = document.createElement('span');
+    source.className = 'source';
+    source.textContent = [sources[post.source], dateLabel(post.date)].filter(Boolean).join(' · ');
+    const title = document.createElement('span');
+    title.className = 'title';
+    title.textContent = post.caption.trim().split('\n')[0] || post.id;
+    info.append(source, title);
+    card.append(thumb, info);
+    card.addEventListener('click', () => openPost(index));
+    fragment.append(card);
+  }
+  grid.append(fragment);
+  rendered = end;
+  more.hidden = rendered >= filtered.length;
+}
+
+function update(){
+  if (!ready) return;
+  const source = byId('source').value, kind = byId('kind').value;
+  const words = normalize(byId('query').value.trim()).split(/\s+/).filter(Boolean);
+  filtered = posts.filter(post =>
+    (source === '' || Number(source) === post.source) &&
+    (!kind || post.assets.some(asset => asset.video === (kind === 'video'))) &&
+    words.every(word => post.search.includes(word)));
+  if (byId('order').value === 'old') {
+    filtered.sort((a,b) => (a.date || '9999').localeCompare(b.date || '9999'));
+  }
+  byId('summary').textContent = (filtered.length
+    ? filtered.length.toLocaleString('fr-FR') + ' publication' + (filtered.length > 1 ? 's' : '')
+    : 'Aucune publication trouvée') + (missing.length ? ' · Dossier introuvable : ' + missing.join(', ') : '');
+  grid.replaceChildren();
+  rendered = 0;
+  appendPage();
+}
+
+function openPost(index){
+  if (deleting || index < 0 || index >= filtered.length) return;
+  current = index;
+  const kind = byId('kind').value;
+  assetIndex = kind ? Math.max(0, filtered[index].assets.findIndex(asset => asset.video === (kind === 'video'))) : 0;
+  showAsset();
+  if (!dialog.open) dialog.showModal();
+}
+
+function showAsset(){
+  const post = filtered[current], asset = post.assets[assetIndex];
+  closeDeletePrompt();
+  byId('deleteStatus').textContent = '';
+  const media = document.createElement(asset.video ? 'video' : 'img');
+  if (asset.video) {
+    media.controls = true;
+    media.preload = 'metadata';
+    if (asset.poster) media.poster = asset.poster;
+  } else {
+    media.alt = asset.name;
+  }
+  media.src = asset.url;
+  byId('stage').replaceChildren(media);
+  byId('position').textContent = (current + 1) + ' / ' + filtered.length;
+  byId('details').textContent = [sources[post.source], dateLabel(post.date), asset.name].filter(Boolean).join(' · ');
+  byId('caption').textContent = post.caption;
+  byId('original').href = asset.url;
+  showTranscript(post, asset);
+  byId('assetPosition').textContent = (assetIndex + 1) + ' / ' + post.assets.length;
+  byId('assets').style.display = post.assets.length > 1 ? '' : 'none';
+  byId('previous').disabled = current === 0;
+  byId('next').disabled = current === filtered.length - 1;
+  byId('backAsset').disabled = assetIndex === 0;
+  byId('nextAsset').disabled = assetIndex === post.assets.length - 1;
+}
+
+function resetTranscript(){
+  transcriptRequest?.abort();
+  if (transcriptUrl) {
+    URL.revokeObjectURL(transcriptUrl);
+    transcriptUrl = null;
+  }
+  for (const id of ['transcript', 'transcriptText', 'transcriptDownload', 'retryTranscript']) {
+    byId(id).hidden = true;
+  }
+  byId('transcriptStatus').textContent = '';
+  byId('transcriptText').textContent = '';
+}
+
+async function showTranscript(post, asset){
+  resetTranscript();
+  if (!asset.video) return;
+  byId('transcript').hidden = false;
+  const status = byId('transcriptStatus');
+  if (!deleteToken) {
+    status.textContent = 'Relancez la galerie pour activer la transcription.';
+    return;
+  }
+  const request = new AbortController();
+  transcriptRequest = request;
+  status.textContent = 'Transcription en cours…';
+  try {
+    while (!request.signal.aborted) {
+      const response = await fetch('/transcription', {
+        method:'POST',
+        headers:{'Content-Type':'application/json', 'X-Galerie-Token':deleteToken},
+        body:JSON.stringify({source:post.source, id:post.id, name:asset.name}),
+        signal:request.signal
+      });
+      const data = await response.json();
+      if (request.signal.aborted) return;
+      if (!response.ok) throw new Error(data.error || 'Transcription indisponible.');
+      if (data.busy) {
+        status.textContent = 'Une autre vidéo est en cours de transcription…';
+        await new Promise(resolve => setTimeout(resolve, 1800));
+        continue;
+      }
+      const text = byId('transcriptText'), download = byId('transcriptDownload');
+      text.textContent = data.text;
+      text.hidden = !data.text;
+      status.textContent = data.text ? '' : 'Aucune parole détectée.';
+      transcriptUrl = URL.createObjectURL(new Blob([data.text], {type:'text/plain;charset=utf-8'}));
+      download.href = transcriptUrl;
+      download.download = data.name;
+      download.hidden = false;
+      return;
+    }
+  } catch (error) {
+    if (request.signal.aborted) return;
+    status.textContent = error instanceof TypeError ? 'Connexion à la galerie interrompue.' : error.message;
+    byId('retryTranscript').hidden = false;
+  }
+}
+
+byId('retryTranscript').addEventListener('click', () => {
+  const post = filtered[current];
+  showTranscript(post, post.assets[assetIndex]);
+});
+
+function closeDeletePrompt(){
+  byId('deletePrompt').hidden = true;
+  byId('delete').setAttribute('aria-expanded', 'false');
+}
+
+function loadCatalog(data){
+  posts = data.posts;
+  missing = data.missing;
+  for (const post of posts) post.search = normalize([post.id, post.caption, ...post.assets.map(asset => asset.name)].join(' '));
+  ready = true;
+  update();
+}
+
+byId('delete').addEventListener('click', () => {
+  const post = filtered[current];
+  const count = post.assets.length;
+  const label = post.assets.every(asset => !asset.video) ? (count === 1 ? 'image' : 'images')
+    : (count === 1 ? 'média' : 'médias');
+  byId('deleteMessage').textContent = 'Mettre à la Corbeille ' + (count === 1 ? 'l’unique ' : 'les ' + count + ' ')
+    + label + ' de cette publication et son fichier JSON (s’il existe) ?';
+  byId('deletePrompt').hidden = false;
+  byId('delete').setAttribute('aria-expanded', 'true');
+  byId('cancelDelete').focus();
+});
+byId('cancelDelete').addEventListener('click', () => {
+  closeDeletePrompt();
+  byId('delete').focus();
+});
+byId('confirmDelete').addEventListener('click', async () => {
+  if (deleting) return;
+  const post = filtered[current], asset = post.assets[assetIndex];
+  deleting = true;
+  for (const id of ['delete', 'cancelDelete', 'confirmDelete']) byId(id).disabled = true;
+  byId('deleteStatus').textContent = 'Déplacement vers la Corbeille…';
+  const media = byId('stage').querySelector('video');
+  if (media) {
+    media.pause();
+    media.removeAttribute('src');
+    media.load();
+  }
+  let error;
+  try {
+    const response = await fetch('/corbeille-publication', {
+      method: 'POST',
+      headers: {'Content-Type':'application/json', 'X-Galerie-Token':deleteToken},
+      body: JSON.stringify({source:post.source, id:post.id, name:asset.name})
+    });
+    const data = await response.json();
+    error = data.error;
+    if (response.ok) loadCatalog(data);
+  } catch {
+    error = 'Impossible de vérifier le déplacement. Actualisez la galerie avant de réessayer.';
+  } finally {
+    deleting = false;
+    for (const id of ['delete', 'cancelDelete', 'confirmDelete']) byId(id).disabled = false;
+  }
+  if (dialog.open && filtered.length) {
+    const same = filtered.findIndex(item => item.source === post.source && item.id === post.id);
+    if (same >= 0) {
+      current = same;
+      assetIndex = Math.min(assetIndex, filtered[current].assets.length - 1);
+      showAsset();
+    } else {
+      openPost(Math.min(current, filtered.length - 1));
+    }
+    byId('deleteStatus').textContent = error || 'Publication mise à la Corbeille.';
+    byId('delete').focus();
+  } else {
+    if (dialog.open) dialog.close();
+    if (error) byId('summary').textContent += ' · ' + error;
+  }
+});
+
+byId('query').addEventListener('input', update);
+for (const id of ['source', 'kind', 'order']) byId(id).addEventListener('change', update);
+more.addEventListener('click', appendPage);
+byId('previous').addEventListener('click', () => openPost(current - 1));
+byId('next').addEventListener('click', () => openPost(current + 1));
+byId('backAsset').addEventListener('click', () => { if (!deleting) { assetIndex--; showAsset(); } });
+byId('nextAsset').addEventListener('click', () => { if (!deleting) { assetIndex++; showAsset(); } });
+fullscreen.hidden = !document.fullscreenEnabled;
+fullscreen.addEventListener('click', async () => {
+  try {
+    if (document.fullscreenElement === publication) {
+      await document.exitFullscreen();
+    } else {
+      await publication.requestFullscreen();
+    }
+  } catch {
+    fullscreen.textContent = 'Plein écran indisponible';
+  }
+});
+document.addEventListener('fullscreenchange', () => {
+  fullscreen.textContent = document.fullscreenElement === publication ? 'Quitter le plein écran' : 'Plein écran';
+});
+dialog.addEventListener('cancel', event => {
+  if (document.fullscreenElement === publication) {
+    event.preventDefault();
+    document.exitFullscreen();
+  }
+});
+dialog.addEventListener('close', () => {
+  if (document.fullscreenElement === publication) document.exitFullscreen();
+  resetTranscript();
+  byId('stage').replaceChildren();
+});
+dialog.addEventListener('keydown', event => {
+  if (event.target.closest('video')) return;
+  if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+    event.preventDefault();
+    openPost(current + (event.key === 'ArrowLeft' ? -1 : 1));
+  }
+});
+
+fetch('/catalogue').then(response => {
+  if (!response.ok) throw new Error('Catalogue indisponible');
+  return response.json();
+}).then(data => {
+  deleteToken = data.token;
+  byId('delete').hidden = !deleteToken;
+  loadCatalog(data);
+}).catch(() => { byId('summary').textContent = 'Impossible de lire le catalogue. Relancez la galerie.'; });
+</script>
+</html>
